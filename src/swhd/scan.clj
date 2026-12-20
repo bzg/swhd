@@ -110,7 +110,11 @@
   [root known-fn known?]
   (let [nodes (tree-nodes (normalize root))
         dir? (fn [p] (str/starts-with? (nodes p) "swh:1:dir:"))
-        covered? (fn [known? p] (some #(known? (nodes %)) (ancestor-dirs p)))
+        ;; a directory holds a submodule's commit, not the commit itself:
+        ;; an archived ancestor does not tell that the commit is archived
+        covered? (fn [known? p]
+                   (and (not (str/starts-with? (nodes p) "swh:1:rev:"))
+                        (some #(known? (nodes %)) (ancestor-dirs p))))
         ;; the SWHIDs of the paths matching `pred` that `known?` neither
         ;; knows nor covers through an ancestor
         ask (fn [known? pred]

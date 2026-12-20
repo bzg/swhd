@@ -162,6 +162,22 @@
                          ["a.txt" :swhid])))))
       (finally (delete-recursively dir)))))
 
+(deftest submodule-not-covered
+  (let [dir (make-repo-fixture)
+        rev "swh:1:rev:1111111111111111111111111111111111111111"]
+    (try
+      (.mkdir (io/file dir "sub" "mod"))
+      (git! dir "update-index" "--add" "--cacheinfo" (str "160000," (subs rev 10) ",sub/mod"))
+      (testing "an archived directory does not tell that its submodule's commit is"
+        (let [calls (atom [])
+              root (get-in (scan/scan dir (recording-known-fn (atom []) {}) (constantly false))
+                           ["." :swhid])
+              nodes (scan/scan dir (recording-known-fn calls {root true}) (constantly false))]
+          (is (= {:swhid rev :dir? false :archived false} (nodes "sub/mod")))
+          (is (get-in nodes ["sub/b.txt" :archived]) "a file is covered")
+          (is (= #{rev} (last @calls)) "the commit alone is asked for")))
+      (finally (delete-recursively dir)))))
+
 (defn- repo-swhid-of [f]
   (swhid/swhid->string (h/path-swhid f scan/exclude-git)))
 
