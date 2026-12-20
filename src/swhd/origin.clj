@@ -17,7 +17,7 @@
                     (str/replace #"/+$" "")
                     (str/replace #"\.git$" "")))]
     (if-let [[_ scheme host port path]
-             (re-matches #"(?i)(https?|ssh|git|git\+ssh|ssh\+git)://(?:[^@/]+@)?([^/:@]+)(:\d+)?(/.*)" url)]
+             (re-matches #"(?i)(https?|ssh|git|git\+ssh|ssh\+git)://(?:[^/]*@)?([^/:@]+)(:\d+)?(/.*)" url)]
       ;; ssh:// and git:// are converted to https; their port is the
       ;; ssh/git one, not the web one, and is dropped
       (let [convert? (not (re-matches #"(?i)https?" scheme))]
@@ -28,9 +28,11 @@
         url))))
 
 (defn public?
-  "True when `url` is one the archive could fetch."
+  "True when `url` is one the archive could fetch: http(s), and without
+  a user or password, which `normalize` leaves in a URL it cannot read
+  and which must not leave this machine."
   [url]
-  (boolean (re-find #"^https?://" url)))
+  (boolean (re-find #"^https?://[^/@]+(/|$)" url)))
 
 (defn- archived-origin
   "`url` (normalized) as the archive knows it: the first of url and
