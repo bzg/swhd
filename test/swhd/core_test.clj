@@ -547,6 +547,10 @@
           (is (= 403 (ping {"host" "evil.example:8642"})) "DNS rebinding")
           (is (= 403 (ping {"host" "127.0.0.1:8642" "origin" "https://evil.example"}))
               "cross-origin request")
+          (is (= 403 (ping {"host" "127.0.0.1:8642" "sec-fetch-site" "cross-site"}))
+              "a GET embedded in a page carries no Origin")
+          (is (= 200 (ping {"host" "127.0.0.1:8642" "sec-fetch-site" "none"}))
+              "typed in the address bar")
           (is (= 403 (:status (handler {:request-method :get :uri "/ping" :query-string "path=%zz"
                                         :headers {"host" "evil.example:8642"}})))
               "before the query string is looked at")))

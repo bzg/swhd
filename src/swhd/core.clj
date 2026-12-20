@@ -128,11 +128,14 @@
 
 (defn- local-request?
   "True unless the request comes from a browser page: a cross-origin
-  request carries an Origin header, and DNS rebinding a foreign Host.
-  Requests without a Host header (not from a browser) are accepted."
+  request carries an Origin header, or, a GET that a page embeds (an
+  image, a script) having none, a Sec-Fetch-Site header that tells so;
+  DNS rebinding carries a foreign Host. Requests without a Host header
+  (not from a browser) are accepted."
   [headers]
   (let [host (some-> (get headers "host") (str/replace #":\d+$" ""))]
     (and (nil? (get headers "origin"))
+         (contains? #{nil "same-origin" "none"} (get headers "sec-fetch-site"))
          (or (nil? host) (contains? #{"127.0.0.1" "localhost"} host)))))
 
 (defn log-stderr
