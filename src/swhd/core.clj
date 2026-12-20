@@ -448,8 +448,8 @@
 ;; `respond`; `routes` maps [method uri] to it.
 
 (defn- path!
-  "The \"path\" of `params`, which every route but /ping needs, and must
-  exist: a 400 otherwise."
+  "The \"path\" of `params`, which the routes about a file or a directory
+  need, and must exist: a 400 otherwise."
   [params]
   (let [path (get params "path")]
     (when (empty? path) (fail 400 "Missing path parameter"))
