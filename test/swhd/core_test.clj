@@ -195,7 +195,36 @@
             (is (zero? @calls) "no call to the archive for a local remote")
             (is (= [200 {:origin "/srv/git/repo" :archived false}]
                    (get-json handler :get "/origin" (str local))))
-            (is (zero? @calls)))))
+            (is (zero? @calls)))
+          (testing "what a private repository holds is not asked about, nor archived"
+            (spit (io/file local "a.txt") "aaa\n")
+            (sh/sh "git" "-C" (str local) "add" "a.txt")
+            (let [a (str (io/file local "a.txt"))
+                  cnt (swhid/swhid->string (h/path-swhid (io/file a)))
+                  calls (atom 0)
+                  ;; an archive that holds everything
+                  handler (daemon/make-handler
+                           {:cache (cache/init nil)
+                            :api-opts {:request (fn [req]
+                                                  (swap! calls inc)
+                                                  ((fake-api #{cnt}) req))}})
+                  check (fn []
+                          (is (= [200 {:swhid cnt :archived false}]
+                                 (get-json handler :get "/file" a)))
+                          (is (= {:swhid cnt :dir? false :archived false}
+                                 (:a.txt (second (get-json handler :get "/tree" (str local))))))
+                          (let [[status body] (get-json handler :get "/swhid" a)]
+                            (is (= [200 cnt false] [status (:swhid body) (:archived body)])))
+                          (is (zero? @calls)))]
+              (check)
+              (testing "without a remote as well"
+                (sh/sh "git" "-C" (str local) "remote" "remove" "origin")
+                (check))
+              (testing "a public origin: the archive is asked"
+                (sh/sh "git" "-C" (str local) "remote" "add" "origin" "https://example.org/r")
+                (is (= [200 {:swhid cnt :archived true}]
+                       (get-json handler :get "/file" a)))
+                (is (pos? @calls)))))))
       (testing "/origin outside a repository, /tree on a file, a malformed query"
         (let [handler (handler-for #{} cache-file)]
           (is (= [400 {:error "Not a Git repository"}]

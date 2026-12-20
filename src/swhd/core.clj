@@ -43,6 +43,10 @@
                          SWHIDs, the answer an object giving each core
                          SWHID its provenance, null when none
 
+  Inside a Git repository without a public origin (no remote, or one
+  the archive could not fetch), /tree, /file and /swhid ask the archive
+  nothing, not even with hashes: nothing there is archived.
+
   Environment: SWHD_PORT (default 8642), SWH_API_TOKEN (a client's own
   Authorization: Bearer header takes precedence)."
   (:require [cheshire.core :as json]
@@ -179,6 +183,23 @@
         (scan/status artifact known-fn #(cache/known? cache %))]
     (cache/add! cache newly-known)
     result))
+
+(defn- private?
+  "True when `path` is inside a Git repository without a public origin:
+  no remote, or one the archive could not fetch."
+  [path]
+  (when-let [repo (scan/repo-root (scan/normalize path))]
+    (not (some-> (git/remote-url repo) origin/normalize origin/public?))))
+
+(defn- unasked
+  "`ctx` knowing nothing and asking nothing: for what a private
+  repository holds (see `private?`), which is not archived whatever
+  the archive would say, and not told to it, not even as hashes."
+  [ctx]
+  (assoc ctx
+         :cache (cache/init nil)
+         :provenance (cache/init-provenance nil)
+         :known-fn (constantly {})))
 
 (defn- core-swhid!
   "The core SWHID string of `s`, a 400 when it is not a SWHID."
@@ -403,7 +424,8 @@
                                    {:swhid (swhid/swhid->string
                                             (swhid/make (if dir? :directory :content) hash))
                                     :archived true}
-                                   (lookup! ctx artifact))
+                                   (lookup! (cond-> ctx (and repo (not public?)) unasked)
+                                            artifact))
         core (swhid/parse swhid)
         anchor (cond commit (revision commit)
                      public? (archived-anchor ctx repo rel (:hash core)))
@@ -446,12 +468,16 @@
 (defn- get-ping [{:keys [authenticated]} _]
   (respond 200 {:pong true :version version :authenticated authenticated}))
 
-(defn- get-tree [{:keys [cache known-fn] :as ctx} params]
-  (respond 200 (with-provenances ctx (scan/scan (directory! (path! params))
-                                                known-fn #(cache/known? cache %)))))
+(defn- get-tree [ctx params]
+  (let [dir (directory! (path! params))
+        {:keys [cache known-fn] :as ctx} (cond-> ctx (private? dir) unasked)]
+    (respond 200 (with-provenances ctx (scan/scan dir known-fn #(cache/known? cache %))))))
 
 (defn- get-file [ctx params]
-  (respond 200 (select-keys (lookup! ctx (scan/artifact (path! params))) [:swhid :archived])))
+  (let [path (path! params)]
+    (respond 200 (select-keys (lookup! (cond-> ctx (private? path) unasked)
+                                       (scan/artifact path))
+                              [:swhid :archived]))))
 
 (defn- get-swhid [ctx params]
   (respond 200 (qualified-swhid ctx (path! params) (parse-lines (get params "lines"))
